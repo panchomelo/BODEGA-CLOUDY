@@ -1,7 +1,7 @@
 # ═══════════════════════════════════════════════════
 # bodega-cloudy · compose.yml
-# Orquesta mysql:8 + 5 microservicios con JWT (HS256 compartido).
-# Sin gateway/registry (vendrán después).
+# Orquesta mysql:8 + 5 microservicios + ms-gateway (entrada única :8080).
+# JWT (HS256 compartido). Sin registry (vendrá después).
 #
 # Uso:  docker compose up --build
 # IDE:  cada app corre con defaults localhost (ver yml).
@@ -140,6 +140,34 @@ services:
       ms-producto:
         condition: service_started
       ms-inventario:
+        condition: service_started
+    networks:
+      - bodega-net
+
+  ms-gateway:
+    build: ./ms-gateway
+    container_name: bodega-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:*}
+      MS_USUARIO_URL: http://ms-usuario:8082
+      MS_CATEGORIA_URL: http://ms-categoria:8081
+      MS_PRODUCTO_URL: http://ms-producto:8083
+      MS_INVENTARIO_URL: http://ms-inventario:8084
+      MS_MOVIMIENTO_URL: http://ms-movimiento:8085
+    depends_on:
+      ms-usuario:
+        condition: service_started
+      ms-categoria:
+        condition: service_started
+      ms-producto:
+        condition: service_started
+      ms-inventario:
+        condition: service_started
+      ms-movimiento:
         condition: service_started
     networks:
       - bodega-net

@@ -1,0 +1,55 @@
+# ═══════════════════════════════════════════════════
+# ms-gateway · application.yml
+# Puerto: 8080  |  Punto de entrada único (ruteo + validación JWT)
+# Local (IDE): defaults localhost. Docker: compose inyecta las URLs.
+# JWT_SECRET es obligatorio (mismo secreto HS256 compartido).
+# ═══════════════════════════════════════════════════
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ms-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: ${CORS_ORIGINS:http://localhost:*}
+            allowedMethods: GET,POST,PUT,DELETE,OPTIONS
+            allowedHeaders: "*"
+            maxAge: 3600
+      routes:
+        - id: ms-usuario-auth
+          uri: ${MS_USUARIO_URL:http://localhost:8082}
+          predicates:
+            - Path=/auth/**
+        - id: ms-usuario
+          uri: ${MS_USUARIO_URL:http://localhost:8082}
+          predicates:
+            - Path=/usuarios/**
+        - id: ms-categoria
+          uri: ${MS_CATEGORIA_URL:http://localhost:8081}
+          predicates:
+            - Path=/categorias/**
+        - id: ms-producto
+          uri: ${MS_PRODUCTO_URL:http://localhost:8083}
+          predicates:
+            - Path=/productos/**
+        - id: ms-inventario
+          uri: ${MS_INVENTARIO_URL:http://localhost:8084}
+          predicates:
+            - Path=/inventario/**
+        - id: ms-movimiento
+          uri: ${MS_MOVIMIENTO_URL:http://localhost:8085}
+          predicates:
+            - Path=/movimientos/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+jwt:
+  secret: ${JWT_SECRET}
