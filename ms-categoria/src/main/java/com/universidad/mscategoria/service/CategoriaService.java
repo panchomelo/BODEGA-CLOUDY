@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 public class CategoriaService {
 
     private final CategoriaRepository categoriaRepository;
+    private final EventoCategoriaPublicador eventoCategoriaPublicador;
 
     @Transactional(readOnly = true)
     public List<CategoriaResponseDTO> obtenerTodas() {
@@ -51,6 +52,7 @@ public class CategoriaService {
 
         Categoria guardada = categoriaRepository.save(categoria);
         log.info("Categoría guardada exitosamente con ID: {}", guardada.getId());
+        eventoCategoriaPublicador.publicarCategoriaCreada(guardada.getId(), guardada.getNombre());
         return mapToResponse(guardada);
     }
 
