@@ -1,0 +1,150 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-catalogo_db}
+      DB_CATALOGO_USER: ${DB_CATALOGO_USER}
+      DB_CATALOGO_PASS: ${DB_CATALOGO_PASS}
+      DB_IDENTIDAD_USER: ${DB_IDENTIDAD_USER}
+      DB_IDENTIDAD_PASS: ${DB_IDENTIDAD_PASS}
+      DB_OPERACION_USER: ${DB_OPERACION_USER}
+      DB_OPERACION_PASS: ${DB_OPERACION_PASS}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-categoria:
+    image: fuyuji/bodega-ms-categoria:latest
+    ports:
+      - "8081:8081"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: catalogo_db
+      DB_USER: ${DB_CATALOGO_USER}
+      DB_PASSWORD: ${DB_CATALOGO_PASS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXP: ${JWT_ACCESS_EXP}
+      JWT_REFRESH_EXP: ${JWT_REFRESH_EXP}
+      PEDIDOS_QUEUE_URL: ${PEDIDOS_QUEUE_URL:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-usuario:
+    image: fuyuji/bodega-ms-usuario:latest
+    ports:
+      - "8082:8082"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: identidad_db
+      DB_USER: ${DB_IDENTIDAD_USER}
+      DB_PASSWORD: ${DB_IDENTIDAD_PASS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXP: ${JWT_ACCESS_EXP}
+      JWT_REFRESH_EXP: ${JWT_REFRESH_EXP}
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-producto:
+    image: fuyuji/bodega-ms-producto:latest
+    ports:
+      - "8083:8083"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: catalogo_db
+      DB_USER: ${DB_CATALOGO_USER}
+      DB_PASSWORD: ${DB_CATALOGO_PASS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXP: ${JWT_ACCESS_EXP}
+      JWT_REFRESH_EXP: ${JWT_REFRESH_EXP}
+      MS_CATEGORIA_URL: http://ms-categoria:8081
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-inventario:
+    image: fuyuji/bodega-ms-inventario:latest
+    ports:
+      - "8084:8084"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: operacion_db
+      DB_USER: ${DB_OPERACION_USER}
+      DB_PASSWORD: ${DB_OPERACION_PASS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXP: ${JWT_ACCESS_EXP}
+      JWT_REFRESH_EXP: ${JWT_REFRESH_EXP}
+      MS_PRODUCTO_URL: http://ms-producto:8083
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-movimiento:
+    image: fuyuji/bodega-ms-movimiento:latest
+    ports:
+      - "8085:8085"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: operacion_db
+      DB_USER: ${DB_OPERACION_USER}
+      DB_PASSWORD: ${DB_OPERACION_PASS}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXP: ${JWT_ACCESS_EXP}
+      JWT_REFRESH_EXP: ${JWT_REFRESH_EXP}
+      MS_PRODUCTO_URL: http://ms-producto:8083
+      MS_INVENTARIO_URL: http://ms-inventario:8084
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-gateway:
+    image: fuyuji/bodega-ms-gateway:latest
+    ports:
+      - "8080:8080"
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:*}
+      MS_USUARIO_URL: http://ms-usuario:8082
+      MS_CATEGORIA_URL: http://ms-categoria:8081
+      MS_PRODUCTO_URL: http://ms-producto:8083
+      MS_INVENTARIO_URL: http://ms-inventario:8084
+      MS_MOVIMIENTO_URL: http://ms-movimiento:8085
+    networks:
+      - bodega-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  mysql-data:
+
+networks:
+  bodega-net:
+    driver: overlay
