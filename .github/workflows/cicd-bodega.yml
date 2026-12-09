@@ -1,0 +1,76 @@
+name: CI/CD Bodega Microservicios
+
+on:
+  push:
+    branches: [ "main", "develop" ]
+  workflow_dispatch:
+
+jobs:
+  build-test-cloud-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: ms-categoria/pom.xml
+
+      - name: Compilar, testear y empaquetar con Maven
+        working-directory: ms-categoria
+        run: mvn -B clean package
+
+      - name: Configurar credenciales AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Validar y asegurar servicios cloud (SQS, Lambda y CloudWatch)
+        env:
+          PEDIDOS_QUEUE_URL: ${{ vars.PEDIDOS_QUEUE_URL }}
+        run: |
+          aws sqs get-queue-attributes \
+            --queue-url "$PEDIDOS_QUEUE_URL" \
+            --attribute-names QueueArn
+          aws lambda get-function-configuration \
+            --function-name laboratorio-receptor-pedidos \
+            --query '{FunctionName:FunctionName,Runtime:Runtime,State:State}'
+          aws logs describe-log-groups \
+            --log-group-name-prefix "/aws/lambda/laboratorio-receptor-pedidos" \
+            --query 'logGroups[].logGroupName'
+
+      - name: Login a Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build y Push de imagen a Docker Hub
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ms-categoria
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/bodega-ms-categoria:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/bodega-ms-categoria:${{ github.sha }}
+
+      - name: Desplegar en Docker Swarm (EC2)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd ~/BODEGA-CLOUDY
+            set -a && source .env && set +a
+            docker stack deploy -c stack-bodega.yml bodega --with-registry-auth
+            docker service update --force --with-registry-auth --image fuyuji/bodega-ms-categoria:latest bodega_ms-categoria
+            docker service ps bodega_ms-categoria
