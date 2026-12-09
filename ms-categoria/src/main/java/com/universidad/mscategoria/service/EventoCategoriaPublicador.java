@@ -18,9 +18,11 @@ public class EventoCategoriaPublicador {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final String colaUrl;
+    private final SqsClient sqsClient;
 
     public EventoCategoriaPublicador(@Value("${PEDIDOS_QUEUE_URL:}") String colaUrl) {
         this.colaUrl = colaUrl;
+        this.sqsClient = SqsClient.create();
     }
 
     public void publicarCategoriaCreada(Long categoriaId, String nombre) {
@@ -31,16 +33,15 @@ public class EventoCategoriaPublicador {
 
         String pruebaId = UUID.randomUUID().toString();
         Map<String, Object> payload = Map.of(
-                "accion", "MENSAJE_RECIBIDO",
-                "pruebaId", pruebaId,
                 "evento", "CATEGORIA_CREADA",
                 "categoriaId", categoriaId,
-                "nombre", nombre
+                "nombre", nombre,
+                "pruebaId", pruebaId
         );
 
-        try (SqsClient sqs = SqsClient.create()) {
+        try {
             String body = JSON.writeValueAsString(payload);
-            SendMessageResponse response = sqs.sendMessage(SendMessageRequest.builder()
+            SendMessageResponse response = sqsClient.sendMessage(SendMessageRequest.builder()
                     .queueUrl(colaUrl)
                     .messageBody(body)
                     .build());
